@@ -72,7 +72,7 @@ Because of this, the same records always give the same decision. Every decision 
 ## Architecture
 
 ```mermaid
-flowchart TB
+flowchart LR
     city["Byte City API"]
     model["OpenAI API"]
     officer["Bank officers and admin"]
