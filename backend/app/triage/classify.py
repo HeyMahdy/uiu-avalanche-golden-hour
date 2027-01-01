@@ -65,6 +65,7 @@ def to_claim(facts: MessageFacts, payload: dict[str, Any]) -> Claim:
         accounts=tuple(payload["customer"]["accounts"]),
         refs=tuple(dict.fromkeys(refs)),
         amount=facts.amount if facts.amount and facts.amount > 0 else None,
+        amount_from_file=bool(payload.get("attachments")),
         payment_count=facts.payment_count,
         paid_at=_time(facts.paid_at),
         recipients=tuple(dict.fromkeys(item for item in recipients if ACCOUNT_ID.fullmatch(item))),

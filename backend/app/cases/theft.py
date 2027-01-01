@@ -1,6 +1,6 @@
 """A theft report: follow the money, hold it, prove it, and close with an honest result."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -14,7 +14,7 @@ from app.cases.planner import Hold, Move, Plan, Situation, plan_theft
 from app.cases.report import theft_report
 from app.cases.store import payments_of
 from app.cases.work import CaseWork, Tools, is_open, merge_facts, to_past
-from app.fraud.claim import Match
+from app.fraud.claim import Match, readings
 from app.fraud.judge import Advice, Assessment, Judgement, Verdict, assess_report
 from app.fraud.records import Transfer
 from app.fraud.thresholds import POINTS_DEALT_BEFORE, POINTS_DEALT_OFTEN
@@ -160,7 +160,10 @@ class TheftWork(CaseWork):
             if f.status in ALIVE
         ]
         records = await self.tools.records(self.run)
-        result = await assess_report(records, to_claim(facts, payload), self.now, self._thefts, held)
+        claim = to_claim(facts, payload)
+        if any(item.attachments for item in self.evidence):
+            claim = replace(claim, amount_from_file=True)
+        result = await assess_report(records, claim, self.now, self._thefts, held)
         await self._save(result)
         return result
 
@@ -233,7 +236,7 @@ class TheftWork(CaseWork):
         for item in self.evidence:
             if item.info == "POLICE_REPORT" and item.attachments and item.facts:
                 named = set(item.facts["transfer_ids"])
-                if item.facts["amount"] in amounts and (not named or named & refs):
+                if readings(item.facts["amount"] or 0) & amounts and (not named or named & refs):
                     return item.attachments[0]["id"]
         return None
 

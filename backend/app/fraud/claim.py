@@ -1,13 +1,14 @@
 """Finds the payments that a caller means, and checks what they say against the bank's records."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from enum import StrEnum
-from itertools import combinations
+from itertools import combinations, product
 
 from app.fraud import thresholds as limits
 from app.fraud.records import CASH, Account, Movement, Records, Transfer
 
+LOOK_ALIKES = {"8": "84", "9": "97"}  # in a scan the Bangla 4 (৪) is easily read as 8, and the Bangla 7 (৭) as 9
 MAX_RELATED = 12  # keeps the number of combinations small
 
 
@@ -18,6 +19,7 @@ class Claim:
     accounts: tuple[str, ...]  # the caller's own, from the login, so always true
     refs: tuple[str, ...] = ()
     amount: int | None = None
+    amount_from_file: bool = False  # perhaps misread
     payment_count: int | None = None
     paid_at: time | None = None  # city time
     recipients: tuple[str, ...] = ()  # account ids that the caller names as the receiver
@@ -43,6 +45,30 @@ class Checked:
 
 
 async def check_claim(records: Records, claim: Claim, as_of: datetime) -> Checked:
+    checked = await _check(records, claim, as_of)
+    if not claim.amount_from_file or claim.amount is None or not _is_amount_wrong(claim, checked):
+        return checked
+    corrected = []
+    for amount in readings(claim.amount) - {claim.amount}:
+        other = await _check(records, replace(claim, amount=amount), as_of)
+        if other.match == Match.FOUND and sum(payment.amount for payment in other.payments) == amount:
+            other.unknown.append(f"The amount in the file is hard to read: {claim.amount:,} or {amount:,} Tk.")
+            corrected.append(other)
+    return corrected[0] if len(corrected) == 1 else checked
+
+
+def _is_amount_wrong(claim: Claim, checked: Checked) -> bool:
+    if checked.match == Match.FOUND:
+        return not is_about(sum(payment.amount for payment in checked.payments), claim.amount)
+    return checked.match == Match.NOT_FOUND
+
+
+def readings(amount: int) -> set[int]:
+    """What an amount in a scan can mean."""
+    return {int("".join(digits)) for digits in product(*(LOOK_ALIKES.get(digit, digit) for digit in str(amount)))}
+
+
+async def _check(records: Records, claim: Claim, as_of: datetime) -> Checked:
     named, missing = [], []
     for ref in dict.fromkeys(claim.refs):
         transfer = await records.transfer(ref)

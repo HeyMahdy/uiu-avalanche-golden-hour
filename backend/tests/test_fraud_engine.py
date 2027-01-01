@@ -1,8 +1,11 @@
 """Build step 7. Each story is invented; the engine sees only records and the claim."""
 
+from types import SimpleNamespace
+
 import pytest
 from town import NOW, Town, TownRecords, ago
 
+from app.cases.theft import TheftWork
 from app.fraud.claim import Claim, Match
 from app.fraud.judge import Advice, Assessment, Confidence, Judgement, Verdict, assess_report
 from app.fraud.records import CASH
@@ -304,3 +307,37 @@ async def test_a_payment_without_an_id_is_found_by_its_amount_or_left_open_when_
 
     town.pay("BC-10", "BC-99", 7_000, ago(minutes=30))
     assert (await assess(town, amount=7_000)).checked.match == Match.UNCLEAR
+
+
+@pytest.mark.parametrize("names_it", [True, False])
+async def test_an_amount_misread_in_a_scan_is_corrected_by_the_records(town, names_it):
+    town.account("NB-20", usual=5_000, start=0)
+    ref = town.pay("BC-10", "NB-20", 47_500, ago(minutes=40))
+
+    found = await assess(town, *([ref] if names_it else []), amount=89_500, amount_from_file=True)
+
+    assert found.verdict == (await assess(town, ref, amount=47_500)).verdict
+    assert ([payment.ref for payment in found.checked.payments], found.checked.disagrees) == ([ref], [])
+    assert any("hard to read" in text for text in found.checked.unknown)
+
+
+async def test_an_amount_is_not_bent_to_fit(town):
+    town.account("NB-20", usual=5_000, start=0)
+    town.pay("BC-10", "NB-20", 47_500, ago(minutes=40))
+    assert (await assess(town, amount=87_500)).checked.match == Match.NOT_FOUND  # typed, so it means what it says
+    assert (await assess(town, amount=57_500, amount_from_file=True)).checked.match == Match.NOT_FOUND
+
+    town.pay("BC-10", "NB-20", 87_500, ago(minutes=30))
+    [payment] = (await assess(town, amount=87_500, amount_from_file=True)).checked.payments
+    assert payment.amount == 87_500  # the reading that fits as it stands comes first
+
+
+@pytest.mark.parametrize(("read", "counts"), [(47_500, True), (87_500, True), (57_500, False), (None, False)])
+def test_a_scanned_police_report_counts_when_its_amount_can_be_the_payment(read, counts):
+    payment = SimpleNamespace(ref="TX-1", amount=47_500)
+    answer = SimpleNamespace(
+        info="POLICE_REPORT", attachments=[{"id": "F-1"}], facts={"amount": read, "transfer_ids": []}
+    )
+    work = SimpleNamespace(evidence=[answer])
+    found = TheftWork._police_report(work, SimpleNamespace(checked=SimpleNamespace(payments=[payment])))
+    assert found == ("F-1" if counts else None)
