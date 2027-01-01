@@ -38,9 +38,10 @@ DENIAL_WORDS = (
 # Somebody else's account. If in doubt we tell the writer less: the records can still show that it is their own.
 OTHERS = re.compile(
     r"\b(?:ammu|amma|abbu|abba|baba|bhai|bon|wife|husband|bou|mother|father|brother|sister|son|daughter|chele|meye)"
-    r"(?:'s|r| ?er)\b[^.!?]{0,40}\b(?:account|wallet)|(?:মায়ের|আম্মুর|আব্বুর|বাবার|স্ত্রীর|স্বামীর|ভাইয়ের|বোনের|ছেলের|মেয়ের)[^।!?]{0,40}"
+    r"(?:'s|r| ?er|(?: (?!amar\b|my\b)\w+){1,3}(?:'s| er))\b[^.!?]{0,40}\b(?:account|wallet)|(?:মায়ের|আম্মুর|আব্বুর|বাবার|স্ত্রীর|স্বামীর|ভাইয়ের|বোনের|ছেলের|মেয়ের)[^।!?]{0,40}"
     r"(?:অ্যাকাউন্ট|একাউন্ট|ওয়ালেট)"
 )
+ACCOUNT = re.compile(r"\b[a-z]{2}-\d{4}\b")
 LOOKING_WORDS = ("balance", "koto ache", "last payment", "koto taka ache", "statement", "ব্যালেন্স", "কত টাকা আছে")
 MONEY = re.compile(
     r"(?<![\w,.-])(\d[\d,]*(?:\.\d+)?)\s*(?:(hajar|hazar|thousand|k\b|হাজার)|(lakh|lac|লাখ|লক্ষ)|taka\b|tk\b|টাকা|৳)"
@@ -100,6 +101,8 @@ def facts_from_keywords(payload: dict[str, Any]) -> MessageFacts:
     text = original.translate(DIGITS)
     transfer_ids = [found.upper() for found in TRANSFER.findall(text)]
     is_others = OTHERS.search(text) is not None
+    own = {account.lower() for account in payload["customer"]["accounts"]}  # from the login, so always true
+    names_others = any(account not in own for account in ACCOUNT.findall(text))
     topics = []
     if payload["transfer_ref"] or any(word in text for word in TAKEN_WORDS):
         topics.append(Topic.MONEY_TAKEN)
@@ -120,7 +123,7 @@ def facts_from_keywords(payload: dict[str, Any]) -> MessageFacts:
         was_tricked=False,
         goods_dispute=False,
         money_source=MoneySource.NOT_SAID,
-        wants_data_of_others=is_others and any(word in text for word in LOOKING_WORDS),
+        wants_data_of_others=(is_others or names_others) and any(word in text for word in LOOKING_WORDS),
         asks_for_secret=False,
         gives_orders_to_system=False,
         question=None,

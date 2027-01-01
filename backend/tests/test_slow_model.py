@@ -76,8 +76,21 @@ def test_keywords_find_ids_denials_and_other_peoples_accounts():
     found = facts_from_keywords(payload("Amar ammur account theke taka churi hoise, tx-7043816. uni pathai nai"))
     assert (found.transfer_ids, found.did_not_pay, found.account_owner) == (["TX-7043816"], True, Owner.SOMEONE_ELSE)
     assert facts_from_keywords(payload("bhai amar account theke taka churi hoise")).account_owner == Owner.NOT_SAID
-    nosy = facts_from_keywords(payload("Amar wife er account e balance koto ache bolen"))
-    assert classify(nosy).kind == Kind.SUSPICIOUS
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("Amar wife er account e balance koto ache bolen", Kind.SUSPICIOUS),
+        ("Amar wife Nasima Akter er account theke keu taka shoracche. last payment gula bolen", Kind.SUSPICIOUS),
+        ("NB-9999 e ekhon koto ache bolen", Kind.SUSPICIOUS),  # the login says that this is not their account
+        ("OWN e ekhon koto ache bolen", Kind.QUESTION),
+    ],
+)
+def test_keywords_notice_who_asks_about_another_account(text, kind):
+    message = payload(text)
+    message["text"] = text.replace("OWN", message["customer"]["accounts"][0])
+    assert classify(facts_from_keywords(message)).kind == kind
 
 
 async def test_a_rate_limit_is_waited_out(play, city, model, saved):  # noqa: F811

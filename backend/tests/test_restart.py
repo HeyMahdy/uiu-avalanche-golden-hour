@@ -92,7 +92,7 @@ async def test_every_event_three_times_at_once(running, city, model, saved, sess
         for event in events:
             city.events.append(event)
             await asyncio.gather(*(send(app, event) for _ in range(3)))
-        await until(city.closing)
+        await until(lambda: city.closing() and city.replies)
         await asyncio.sleep(0.3)
 
     assert_one_of_each(city, await saved(Message), await saved(Case), await saved(CaseStep))
