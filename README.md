@@ -72,7 +72,7 @@ Because of this, the same records always give the same decision. Every decision 
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     city["Byte City API"]
     model["OpenAI API"]
     officer["Bank officers and admin"]
@@ -246,11 +246,14 @@ Each account that the money reached gets points. **No single sign is enough:** f
 | The records contradict the caller | −1 |
 
 ```mermaid
-flowchart LR
-    score{"Score"} -- "5 or more, money left" --> freeze["FREEZE"]
-    score -- "5 or more, nothing left" --> watch["WATCH"]
-    score -- "2 to 4" --> ask["ASK the caller more"]
-    score -- "below 2" --> leave["LEAVE alone"]
+flowchart TD
+    points["Points of one account"] --> high{"5 or more?"}
+    high -->|yes| left{"Is stolen money left in it?"}
+    high -->|no| middle{"2 or more?"}
+    left -->|yes| doFreeze["FREEZE the traced amount"]
+    left -->|no| doWatch["WATCH the account"]
+    middle -->|yes| doAsk["ASK the caller for more"]
+    middle -->|no| doLeave["LEAVE it alone"]
 ```
 
 Every number is in one file with the reason for it: [`thresholds.py`](backend/app/fraud/thresholds.py). Each decision is saved with its reasons for, reasons against, what is unknown, and a confidence (`HIGH`, `MEDIUM` or `LOW`).
