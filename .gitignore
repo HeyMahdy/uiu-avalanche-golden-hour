@@ -1,3 +1,6 @@
+# What the service logs while it runs
+/backend/logs/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
