@@ -30,6 +30,8 @@ DEFAULT_TEMPORARY = timedelta(minutes=30)  # when the document does not say how 
 
 
 class TheftWork(CaseWork):
+    needs_all_answers = False
+
     def __init__(self, tools: Tools, case_pk: int) -> None:
         super().__init__(tools, case_pk)
         self._seen: Any = None
@@ -76,7 +78,7 @@ class TheftWork(CaseWork):
         return (
             [a.id for a in self.actions if not is_open(a)],
             [(item.id, item.facts is None) for item in self.evidence],
-            len(self.messages),
+            [(message.id, (message.triage or {}).get("read_by")) for message in self.messages],
             sorted({payment.ref for payment in self._thefts}),
             [event.n for event in self._changes],
             [change.rules is None for change in self._book.changes],
@@ -289,7 +291,7 @@ class TheftWork(CaseWork):
 
     async def _finish(self, result: Assessment, plan: Plan) -> bool:
         if not self.must_close():
-            if plan.waiting or plan.moves or self._book_is_waiting(result):
+            if plan.waiting or plan.moves or self.is_reading() or self._book_is_waiting(result):
                 return False
             if self.is_waiting_for("ASK_CALLER", "REQUEST_FREEZE", "CONFIRM_FREEZE", "RELEASE_FREEZE", "ESCALATE"):
                 return False

@@ -23,7 +23,11 @@ MAX_RETRIES = 4
 
 
 class LlmError(Exception):
-    """The model gave no usable answer."""
+    """The model gave no usable answer. `is_outage`: it was not reached or too busy, so waiting can help."""
+
+    def __init__(self, text: str, is_outage: bool = False) -> None:
+        super().__init__(text)
+        self.is_outage = is_outage
 
 
 class Llm:
@@ -66,10 +70,10 @@ class Llm:
             return response.output_parsed
         except openai.APIStatusError as failure:
             error = f"{failure.status_code} {failure.code or type(failure).__name__}"
-            raise LlmError(error) from failure
+            raise LlmError(error, failure.status_code == 429 or failure.status_code >= 500) from failure
         except (openai.APIError, ValidationError) as failure:
             error = type(failure).__name__
-            raise LlmError(error) from failure
+            raise LlmError(error, isinstance(failure, openai.APIConnectionError)) from failure  # also a timeout
         finally:
             await self._record(model, purpose, subject, usage, error)
 

@@ -1,6 +1,8 @@
 """What every kind of case has in common: asking, learning the answers, recording and closing."""
 
+import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -22,6 +24,7 @@ from app.triage.reader import NOT_READ, read_facts
 log = logging.getLogger(__name__)
 
 READ_TRIES = 3  # for a file that the model could not read
+READ_PATIENCE = 8.0  # seconds that urgent work waits for an answer to be read
 STATEMENTS = ("HOW_IT_HAPPENED", "AMOUNT_AND_TIME", "RECIPIENT")  # any answer counts as a statement
 
 
@@ -64,12 +67,15 @@ class Tools:
 class CaseWork:
     """Looks at one case again and again until it is closed. All that must survive is in the store."""
 
+    needs_all_answers = True  # False if there is urgent work that an unread answer must not hold up
+
     def __init__(self, tools: Tools, case_pk: int) -> None:
         self.tools = tools
         self.store = tools.store
         self._case_pk = case_pk
         self._known: set[str] = set()  # answers already written down, to save work only
         self._read_tries: dict[int, int] = {}
+        self._reading: dict[int, tuple[float, asyncio.Task[None]]] = {}  # by evidence, with the start
         self.run: Run
         self.case: Case
         self.now: datetime
@@ -91,7 +97,7 @@ class CaseWork:
         self.messages = await self.store.messages(self.case)
         self.actions = await self.store.actions(self.run.id, self.case.city_case_id)
         await self._learn()
-        return await self.work()
+        return False if self._waits_for_reading() else await self.work()
 
     async def work(self) -> bool:
         raise NotImplementedError
@@ -121,24 +127,43 @@ class CaseWork:
                 await self.step(key, "ANSWER", f"The caller sent {event.payload['info']} later.", event.payload)
                 self._known.add(key)
         self.evidence = await self.store.evidence(self.case)
-        await self._read_evidence()
+        self._read_evidence()
 
-    async def _read_evidence(self) -> None:
+    def _read_evidence(self) -> None:
+        """In the background: a slow model must not keep a freeze from being confirmed."""
         for item in self.evidence:
             tries = self._read_tries.get(item.id, 0)
-            if item.facts is not None or tries >= READ_TRIES:
-                continue
-            self._read_tries[item.id] = tries + 1
-            files = []
-            for attachment in item.attachments:
-                files.append(await self.tools.city.read_file(self.run.run_id, attachment["id"]))
+            if item.facts is None and tries < READ_TRIES and item.id not in self._reading:
+                self._read_tries[item.id] = tries + 1
+                task = asyncio.create_task(self._read_one(self.run, self.case, item))
+                self._reading[item.id] = (time.monotonic(), task)
+                task.add_done_callback(lambda _, key=item.id: self._reading.pop(key, None))
+
+    async def _read_one(self, run: Run, case: Case, item: Evidence) -> None:
+        try:
+            files = [await self.tools.city.read_file(run.run_id, attachment["id"]) for attachment in item.attachments]
             payload = {"text": item.text, "transfer_ref": None}
             facts, reader = await read_facts(
-                self.tools.llm, self.tools.model, case_subject(self.case), payload, files, answer_to=item.info
+                self.tools.llm, self.tools.model, case_subject(case), payload, files, answer_to=item.info
             )
             if reader != NOT_READ:
-                item.facts = facts.model_dump(mode="json")
-                await self.store.save_facts(item, item.facts)
+                await self.store.save_facts(item, facts.model_dump(mode="json"))
+        except Exception as error:  # the next look tries again. Only the type: the text can contain customer data.
+            log.warning("%s: %s not read: %s", case.city_case_id, item.evidence_id, type(error).__name__)
+
+    def is_reading(self) -> bool:
+        return bool(self._reading)
+
+    def _waits_for_reading(self) -> bool:
+        """An answer can change the decision, so it is normally read first. That takes two or three seconds."""
+        if not self._reading or self.must_close():
+            return False
+        oldest = min(started for started, _ in self._reading.values())
+        return self.needs_all_answers or time.monotonic() - oldest < READ_PATIENCE
+
+    def stop(self) -> None:
+        for _, task in list(self._reading.values()):
+            task.cancel()
 
     # Questions to the caller
 

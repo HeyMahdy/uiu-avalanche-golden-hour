@@ -1,7 +1,7 @@
 """Decides what becomes of a message: an answer, a new case, or a place in a case that exists."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.cases.letters import Letter, Topic, write
@@ -10,7 +10,7 @@ from app.cases.store import message_subject, payments_of
 from app.cases.work import Tools
 from app.city import CityNoAnswer, CityRejected
 from app.fraud.claim import Checked, Match, check_claim, is_about
-from app.models import Case, CaseKind, CaseStatus, Message, Run
+from app.models import Case, CaseKind, CaseStatus, Message, Run, RunStatus
 from app.triage.classify import Kind, to_claim
 from app.triage.facts import Language, MessageFacts
 
@@ -42,6 +42,20 @@ class Intake:
                 text = await self._answerer.answer(run, message, now, message_subject(message))
                 await self._tools.reply(run, message, "ANSWER", text)
         return None
+
+    async def time_left(self, run: Run) -> timedelta:
+        run = await self._store.run(run.id)
+        if run.ends_at is None or run.status not in RunStatus.ACTIVE:
+            return timedelta(0)
+        return run.ends_at - await self._tools.clock.now(run)
+
+    async def correct_owner(self, run: Run, message: Message) -> None:
+        """After a second reading, which knows only the words again."""
+        if message.kind != Kind.THEFT_REPORT:
+            return
+        claim = to_claim(MessageFacts.model_validate(message.facts), message.payload)
+        now = await self._tools.clock.now(run)
+        await self._correct_owner(message, await check_claim(await self._tools.records(run), claim, now))
 
     async def _theft(self, run: Run, message: Message, now: datetime) -> Case:
         facts = MessageFacts.model_validate(message.facts)

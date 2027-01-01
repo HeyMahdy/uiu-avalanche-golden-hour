@@ -66,6 +66,12 @@ class Desk:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _work_on(self, work: CaseWork, case: Case, pause: float) -> None:
+        try:
+            await self._look_until_closed(work, case, pause)
+        finally:
+            work.stop()
+
+    async def _look_until_closed(self, work: CaseWork, case: Case, pause: float) -> None:
         failures = 0
         while True:
             try:

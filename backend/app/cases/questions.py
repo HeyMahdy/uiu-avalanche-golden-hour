@@ -1,8 +1,9 @@
 """Answers ordinary questions from the bank documents and the customer's own records."""
 
+import asyncio
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +22,8 @@ from app.triage.facts import Language
 log = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 20.0
+RETRY_PAUSES = (10.0, 20.0)  # seconds: nobody waits behind a question, so the model gets time to come back
+RETRY_UNTIL = timedelta(minutes=20)  # before the end of the run
 MAX_DOCUMENTS = 3
 LATEST_TRANSFERS = 10
 
@@ -65,11 +68,16 @@ class Answerer:
         fallback = Letter(Topic.NO_ANSWER, language).fixed_text()
         if self._llm is None:
             return fallback
-        try:
-            return await self._ask_model(run, message, now, subject, language) or fallback
-        except LlmError as error:
-            log.warning("%s: question not answered: %s", subject, error)
-            return fallback
+        has_time = run.ends_at is None or run.ends_at - now > RETRY_UNTIL
+        for pause in (*RETRY_PAUSES, None) if has_time else (None,):
+            try:
+                return await self._ask_model(run, message, now, subject, language) or fallback
+            except LlmError as error:
+                log.warning("%s: question not answered: %s", subject, error)
+                if pause is None or not error.is_outage:
+                    break
+                await asyncio.sleep(pause)
+        return fallback
 
     async def _ask_model(
         self, run: Run, message: Message, now: datetime, subject: str, language: Language
