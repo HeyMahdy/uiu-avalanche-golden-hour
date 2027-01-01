@@ -538,12 +538,12 @@ The service listens on `0.0.0.0:9000` and needs PostgreSQL and the environment v
 
 ```bash
 fly apps create uiu-avalanche-golden-hour
-fly mpg create --plan developer --name golden-hour-db --region sin --org <org>
-fly mpg attach <cluster id> -a uiu-avalanche-golden-hour          # sets DATABASE_URL
-fly secrets set CITY_URL=... CITY_KEY=... OPENAI_API_KEY=... ADMIN_EMAIL=... ADMIN_PASSWORD=...
+fly secrets set DATABASE_URL=... CITY_URL=... CITY_KEY=... OPENAI_API_KEY=... ADMIN_EMAIL=... ADMIN_PASSWORD=...
 fly deploy --ha=false                                             # one machine only
 fly ssh console -C "python -m app.rules"                          # once: prepares the bank rules
 ```
+
+Our database is PostgreSQL at Supabase, in the same region. Use its **direct** address (port 5432), not the transaction pooler, and keep Supabase's Data API off: only this service may read the tables.
 
 | To | Run |
 |---|---|
