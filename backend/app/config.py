@@ -1,5 +1,6 @@
 """Settings, read from the environment or from .env in the repository root."""
 
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -39,10 +40,11 @@ class Settings(BaseSettings):
 
     @property
     def async_database_url(self) -> str:
-        """Hosting providers give postgres:// or postgresql://; SQLAlchemy needs the driver."""
+        """Hosting providers give postgres:// or postgresql://; SQLAlchemy needs the driver, and that says ssl=."""
         scheme, separator, rest = self.database_url.get_secret_value().partition("://")
         if scheme in ("postgres", "postgresql"):
             scheme = "postgresql+asyncpg"
+            rest = re.sub(r"([?&])sslmode=", r"\1ssl=", rest)
         return f"{scheme}{separator}{rest}"
 
     def secrets(self) -> list[str]:

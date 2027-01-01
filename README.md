@@ -532,6 +532,28 @@ The service listens on `0.0.0.0:9000` and needs PostgreSQL and the environment v
 3. Once for each new database: `python -m app.rules` in `backend`.
 4. Start: `python -m app` in `backend`.
 
+### On Fly.io
+
+[`Dockerfile`](Dockerfile) builds the pages and the backend into one image, and [`fly.toml`](fly.toml) runs it on one machine that never sleeps. Secrets are set once and are never in a file of the repository.
+
+```bash
+fly apps create uiu-avalanche-golden-hour
+fly mpg create --plan developer --name golden-hour-db --region sin --org <org>
+fly mpg attach <cluster id> -a uiu-avalanche-golden-hour          # sets DATABASE_URL
+fly secrets set CITY_URL=... CITY_KEY=... OPENAI_API_KEY=... ADMIN_EMAIL=... ADMIN_PASSWORD=...
+fly deploy --ha=false                                             # one machine only
+fly ssh console -C "python -m app.rules"                          # once: prepares the bank rules
+```
+
+| To | Run |
+|---|---|
+| Stop the service | `fly scale count 0 --yes` |
+| Start it again | `fly scale count 1 --yes` |
+| Restart it | `fly apps restart uiu-avalanche-golden-hour` |
+| Read the logs | `fly logs` |
+
+### On any server
+
 **Run exactly one process.** The tasks of a run live in memory, so a second process or worker would do the work twice.
 
 **Stop** with `Ctrl+C` or by ending the process. **Restart** with `python -m app`. This is safe in the middle of a run: the service reads the inbox from the start, checks unfinished actions and continues.
