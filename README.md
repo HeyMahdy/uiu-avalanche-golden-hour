@@ -569,7 +569,7 @@ cd backend
 pytest
 ```
 
-The 286 tests cover, among others:
+The 288 tests cover, among others:
 
 | File | What it checks |
 |---|---|

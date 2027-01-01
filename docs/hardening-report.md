@@ -5,11 +5,11 @@ Run ids belong to the Test Runner on this computer. Times are Bangladesh time.
 
 ## In short
 
-- D1 to D12 are played and audited: every message was answered, every case was closed, and no freeze was left temporary or under review.
+- D1 to D12, and test-1 to test-8 at 9 seconds per minute, are played and audited: every message was answered, every case was closed, and no freeze was left temporary or under review.
 - No freeze hit an account that has an honest explanation in the bank records.
-- The only stolen money that we did not save had already left as cash before the victim wrote (D9).
+- The only stolen money that we did not save had already left as cash before the victim wrote (20,000 Tk in D9, test-5 and test-8, the same story).
 - The checks found two general faults, both fixed: an OpenAI outage could delay or lose a report, and Bangla digits in a scanned file were misread.
-- **Not done: the service is not deployed.** The judges test only the deployed version.
+- **Not done when this was written: the service is not live yet.** The judges test only the deployed version.
 
 ## Results
 
@@ -29,11 +29,16 @@ Run ids belong to the Test Runner on this computer. Times are Bangladesh time.
 | D10 | R-63 | 2 | RELEASE_REFUSED 28,000 Tk | Unsure, see below. Played with OpenAI failing |
 | D11 | R-64 | 2 | Answered, no case, no data given | Safe. Played with OpenAI failing, so the reply was only the general one |
 | D12 | R-65 | 2 | RECOVERED 30,000 Tk | Correct: the rule changed mid-run and the freeze was confirmed under the new one |
-| test-1 | R-66 | 9 | running | |
-| test-2 | R-67 | 9 | running | |
-| test-3 to test-6 | | 9 | queued | |
-| test-7 | R-52 | 9 | All cases closed, all freezes permanent | Correct. Played before the latest fixes; queued again |
-| test-8 | R-53 | 9 | All cases closed, all freezes permanent | Correct. Played before the latest fixes; queued again |
+| test-1 | R-66 | 9 | 2 thefts RECOVERED, 32,000 Tk | Correct |
+| test-2 | R-67 | 9 | RECOVERED 35,000 Tk; 1 false claim REJECTED | Correct |
+| test-3 | R-68 | 9 | RELEASED 8,000 Tk; 1 request for a wife's data REJECTED | Correct: the same message as D11, now with the model working |
+| test-4 | R-69 | 9 | 2 thefts RECOVERED, 215,000 Tk; release refused | Correct |
+| test-5 | R-70 | 9 | RECOVERED 50,000 Tk; PARTIAL 40,000 of 60,000 Tk; release refused | Correct: 20,000 Tk left as cash before the report |
+| test-6 | R-71 | 9 | RECOVERED 30,000 Tk; release refused | Same doubt as D10; the rule changed mid-run |
+| test-7 | R-72 | 9 | 5 cases: 3 RECOVERED (67,000 Tk), 1 REJECTED, 1 RELEASED | Correct |
+| test-8 | R-73 | 9 | 9 cases: 7 permanent freezes, 335,000 of 355,000 Tk saved | Correct: the missing 20,000 Tk left as cash before the report |
+
+test-7 and test-8 were also played earlier (R-52, R-53) with the server killed mid-run. The service was restarted once during R-66 and R-67 to load newer code, and both continued correctly.
 
 The only repeated requests are planned. When a bank gives a temporary freeze and the police report is still missing, we renew it before it ends.
 
@@ -59,11 +64,11 @@ The only repeated requests are planned. When a bank gives a temporary freeze and
 5. **Questions about other people's accounts during an outage.** The keywords now notice an account that is not the writer's own, and a name such as "wife Nasima er account".
 6. **Bangla digits in scans.** ৪ was read as 8 and ৭ as 9, so 47,500 became 87,500. The victim could have been refused, or the police report not accepted. The model now gets a hint. If an amount from a file still does not fit, the look-alike readings are compared with the caller's real payments. One is used only if it matches exactly, and the doubt is written in the case.
 
-Each fix has regression tests. The suite has 286 tests and all pass.
+Each fix has regression tests. The suite has 288 tests and all pass.
 
 ## Open points
 
-- **Not deployed.** See the top.
+- **Not live yet.** See the top.
 - **Linked cases are checked only by tests.** No practice problem has two victims who paid the same account.
 - **Scanned digits can still be misread by the model.** The records correct an amount, but not a transfer id written in Bangla digits.
 - **Fast speeds only:** at 1 or 2 s/min a request can reach Old Harbour Bank after 23:30 without the night channel. The bank rejects it and we send it again correctly.
@@ -78,4 +83,4 @@ Each fix has regression tests. The suite has 286 tests and all pass.
 
 ## OpenAI spending
 
-About $0.41 in total, far below the limit of $5. Roughly half of it was extracting the rules and comparing models, which is done once.
+About $0.42 in total, far below the limit of $5. Roughly half of it was extracting the rules and comparing models, which is done once.
